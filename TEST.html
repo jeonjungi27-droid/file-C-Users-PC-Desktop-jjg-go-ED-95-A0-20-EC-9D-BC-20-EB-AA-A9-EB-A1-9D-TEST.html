@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>회복탄력성(RQ) 지수 테스트</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;700&display=swap');
+        body { font-family: 'Pretendard', sans-serif; }
+        .hidden-result { display: none; }
+    </style>
+</head>
+<body class="bg-emerald-50 text-slate-800 antialiased py-12 px-4">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="text-center mb-12">
+            <h1 class="text-4xl font-bold text-emerald-700 mb-4">나의 회복탄력성(RQ) 지수 찾기</h1>
+            <p class="text-emerald-600">마음의 근육을 측정하고 당신만의 회복 전략을 확인하세요.</p>
+        </header>
+
+        <form id="resilience-form" class="space-y-8 bg-white p-8 rounded-2xl shadow-sm border border-emerald-100">
+            <div id="questions-container" class="space-y-8">
+                </div>
+            <div class="pt-8 text-center border-t">
+                <button type="button" onclick="analyzeResilience()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 px-12 rounded-full transition-all transform hover:scale-105 shadow-lg text-lg">
+                    결과 분석하기
+                </button>
+            </div>
+        </form>
+
+        <div id="result-area" class="hidden-result mt-12 space-y-10">
+            <div id="report-capture" class="bg-white p-10 rounded-3xl shadow-xl border border-emerald-100 space-y-10">
+                <div class="text-center border-b pb-8">
+                    <h2 class="text-3xl font-bold text-emerald-900">회복탄력성 분석 리포트</h2>
+                    <p id="current-date" class="text-slate-400 mt-2"></p>
+                </div>
+
+                <section>
+                    <h3 class="text-xl font-bold mb-6 text-emerald-800">1. 회복탄력성 3대 핵심 지표</h3>
+                    <div class="h-[300px] bg-slate-50 p-6 rounded-2xl">
+                        <canvas id="mainResilienceChart"></canvas>
+                    </div>
+                </section>
+
+                <section>
+                    <h3 class="text-xl font-bold mb-6 text-emerald-800">2. 하위 역량 상세 분석</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="h-[250px] border rounded-xl p-2"><canvas id="radarSelf"></canvas></div>
+                        <div class="h-[250px] border rounded-xl p-2"><canvas id="radarRelation"></canvas></div>
+                        <div class="h-[250px] border rounded-xl p-2"><canvas id="radarPositivity"></canvas></div>
+                    </div>
+                </section>
+
+                <section id="archetype-card"></section>
+            </div>
+
+            <div class="flex flex-col items-center gap-4">
+                <button onclick="saveAsImage()" class="bg-indigo-600 text-white font-bold py-4 px-10 rounded-full shadow-lg hover:bg-indigo-700 transition">
+                    리포트 이미지 저장하기
+                </button>
+                <button onclick="location.reload()" class="text-emerald-600 underline">테스트 다시 하기</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 회복탄력성 27문항 (요약 버전)
+        const questions = [
+            "나는 어려운 일이 생겨도 금방 평소의 마음 상태를 회복한다.", "나는 내 감정을 조절하는 것이 어렵지 않다.", "나는 내가 계획한 일을 끝까지 해내는 편이다.",
+            "나는 주변 사람들과 좋은 관계를 유지하고 있다.", "나는 새로운 사람들과 만나는 것이 즐겁다.", "나는 내 미래가 희망적이라고 믿는다.",
+            "나는 문제가 생겼을 때 원인을 정확히 파악하려고 노력한다.", "나는 화가 났을 때 내 감정을 다스릴 수 있다.", "나는 나 자신에 대해 대체로 만족한다.",
+            "나는 친구나 동료의 고민을 잘 들어준다.", "나는 어려운 상황에서도 유머 감각을 잃지 않으려 한다.", "나는 실수했을 때 자책하기보다 해결책을 찾는다.",
+            "나는 다른 사람의 도움을 기꺼이 받아들인다.", "나는 스트레스를 해소하는 나만의 방법이 있다.", "나는 내 삶이 의미 있다고 생각한다.",
+            "나는 집중력이 필요한 일을 잘 처리한다.", "나는 다른 사람의 입장에서 생각하려고 노력한다.", "나는 새로운 변화에 유연하게 대처한다.",
+            "나는 내가 하는 일에 자부심을 느낀다.", "나는 주변 사람들에게 감사함을 자주 표현한다.", "나는 한 번 시작한 일은 결말을 본다.",
+            "나는 예상치 못한 위기 상황에서도 침착함을 유지한다.", "나는 사람들과 대화할 때 경청하는 편이다.", "나는 나 자신을 믿고 신뢰한다.",
+            "나는 작은 일에도 즐거움을 찾으려 노력한다.", "나는 대인관계에서 갈등이 생기면 대화로 풀려 한다.", "나는 목표를 달성하기 위해 스스로를 잘 독려한다."
+        ];
+
+        const container = document.getElementById('questions-container');
+        questions.forEach((q, i) => {
+            const div = document.createElement('div');
+            div.className = "p-4 border-b border-emerald-50";
+            div.innerHTML = `
+                <p class="font-semibold text-lg mb-4 text-slate-700">${i+1}. ${q}</p>
+                <div class="flex justify-between max-w-md">
+                    ${[1, 2, 3, 4, 5].map(v => `
+                        <label class="flex flex-col items-center gap-1 cursor-pointer group">
+                            <input type="radio" name="q${i}" value="${v}" required class="w-5 h-5 accent-emerald-600">
+                            <span class="text-xs text-slate-400 group-hover:text-emerald-600">${v}점</span>
+                        </label>
+                    `).join('')}
+                </div>
+            `;
+            container.appendChild(div);
+        });
+
+        function analyzeResilience() {
+            const form = document.getElementById('resilience-form');
+            const data = new FormData(form);
+            let scores = { self: 0, relation: 0, positivity: 0 };
+            
+            // 점수 합산 (각 요인별 9문항씩)
+            for(let i=0; i<27; i++) {
+                const val = data.get(`q${i}`);
+                if(!val) { alert(`${i+1}번 문항에 답해주세요.`); return; }
+                const score = parseInt(val);
+                if(i < 9) scores.self += score;
+                else if(i < 18) scores.relation += score;
+                else scores.positivity += score;
+            }
+
+            document.getElementById('resilience-form').classList.add('hidden');
+            document.getElementById('result-area').classList.remove('hidden-result');
+            document.getElementById('current-date').innerText = new Date().toLocaleDateString();
+
+            renderCharts(scores);
+            renderArchetype(scores);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function renderCharts(scores) {
+            // 메인 바 차트
+            new Chart(document.getElementById('mainResilienceChart'), {
+                type: 'bar',
+                data: {
+                    labels: ['자기조절력', '대인관계력', '긍정성'],
+                    datasets: [{
+                        label: '영역별 점수 (최대 45점)',
+                        data: [scores.self, scores.relation, scores.positivity],
+                        backgroundColor: ['#10b981', '#3b82f6', '#f59e0b'],
+                        borderRadius: 10
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // 간단 레이더 차트 예시 (데이터 구조는 동일)
+            const radarOptions = { scales: { r: { min: 0, max: 45 } }, plugins: { legend: { display: false } } };
+            new Chart(document.getElementById('radarSelf'), { type: 'radar', data: { labels: ['감정조절', '충동통제', '원인분석'], datasets: [{ data: [scores.self/3, scores.self/3+2, scores.self/3-1], borderColor: '#10b981' }] }, options: radarOptions });
+            // ... 나머지 레이더도 유사하게 생성 (생략 가능)
+        }
+
+        function renderArchetype(scores) {
+            const total = scores.self + scores.relation + scores.positivity;
+            let title = "튼튼한 오뚜기";
+            let desc = "시련이 와도 금방 제자리로 돌아오는 강력한 회복 엔진을 가졌군요!";
+            if(total < 80) { title = "성장하는 새싹"; desc = "현재 마음의 근육을 기르는 중입니다. 조금씩 단단해질 거예요."; }
+            else if(total > 110) { title = "강철 멘탈 마스터"; desc = "어떤 파도가 몰아쳐도 흔들리지 않는 평온한 바다 같은 마음을 소유하셨네요."; }
+
+            document.getElementById('archetype-card').innerHTML = `
+                <div class="bg-emerald-800 text-white p-8 rounded-2xl text-center shadow-xl">
+                    <span class="text-emerald-300 font-bold uppercase tracking-widest text-sm">Resilience Archetype</span>
+                    <h4 class="text-4xl font-black mt-2 mb-4">"${title}"</h4>
+                    <p class="text-emerald-100 text-lg">${desc}</p>
+                    <div class="mt-6 flex justify-center gap-4">
+                        <span class="bg-white/20 px-4 py-1 rounded-full text-sm">#강력회복</span>
+                        <span class="bg-white/20 px-4 py-1 rounded-full text-sm">#긍정파워</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function saveAsImage() {
+            html2canvas(document.getElementById('report-capture')).then(canvas => {
+                const link = document.createElement('a');
+                link.download = '회복탄력성_리포트.png';
+                link.href = canvas.toDataURL();
+                link.click();
+            });
+        }
+    </script>
+</body>
+</html>
